@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Calendar, ExternalLink } from 'lucide-react';
 import { Button, Input, Modal, Select } from '../ui';
 import { MEET_HELPER_URL, validateMeetingUrl } from '../../utils/meetingUrl';
+import { getTimeZoneOptions, isValidTimeZone } from '../../utils/timezones';
 import './modals.css';
 
 export default function ScheduleModal({
@@ -19,6 +20,12 @@ export default function ScheduleModal({
     return result.valid ? '' : result.reason;
   }, [scheduleForm.meetingLink]);
 
+  const timeZoneOptions = useMemo(
+    () => getTimeZoneOptions(scheduleForm.sessionTimeZone),
+    [scheduleForm.sessionTimeZone]
+  );
+  const timeZoneError = isValidTimeZone(scheduleForm.sessionTimeZone) ? '' : 'Please choose a time zone.';
+
   return (
     <Modal
       open={Boolean(swap)}
@@ -28,7 +35,7 @@ export default function ScheduleModal({
       footer={
         <>
           <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" form="scheduleForm" icon={Calendar} disabled={Boolean(meetingError)}>Save Schedule</Button>
+          <Button type="submit" form="scheduleForm" icon={Calendar} disabled={Boolean(meetingError) || Boolean(timeZoneError)}>Save Schedule</Button>
         </>
       }
     >
@@ -49,6 +56,19 @@ export default function ScheduleModal({
             value={scheduleForm.sessionTime}
             onChange={(e) => onFormChange({ ...scheduleForm, sessionTime: e.target.value })}
           />
+
+          <Select
+            label="Time Zone"
+            required
+            error={timeZoneError}
+            hint="The date and time above are in this time zone. Your partner will also see the time converted to their own zone."
+            value={scheduleForm.sessionTimeZone || ''}
+            onChange={(e) => onFormChange({ ...scheduleForm, sessionTimeZone: e.target.value })}
+          >
+            {timeZoneOptions.map((tz) => (
+              <option key={tz.value} value={tz.value}>{tz.label}</option>
+            ))}
+          </Select>
 
           <Select
             label="Meeting Duration (Agenda Exact Target)"

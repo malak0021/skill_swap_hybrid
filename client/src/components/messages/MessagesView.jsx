@@ -6,6 +6,7 @@ import {
   FileText,
   Image as ImageIcon,
   Link2,
+  Lock,
   MessageCircle,
   Paperclip,
   Send,
@@ -22,6 +23,7 @@ export default function MessagesView({
   currentUser,
   conversationPartners,
   chatPartner,
+  canChat = true,
   onSelectPartner,
   messages,
   newMsgText,
@@ -57,7 +59,7 @@ export default function MessagesView({
         <div className="chat-partner-list">
           {conversationPartners.length === 0 ? (
             <div className="chat-empty-side">
-              <p>No active conversations yet.</p>
+              <p>No active conversations yet. Chat unlocks once a swap request is accepted.</p>
               <Button size="sm" icon={Compass} onClick={onBrowsePeers}>Browse Peers</Button>
             </div>
           ) : (
@@ -234,7 +236,7 @@ export default function MessagesView({
           <div ref={chatMessagesEndRef} />
         </div>
 
-        {selectedFile && (
+        {canChat && selectedFile && (
           <div className="chat-pending-banner">
             <div className="chat-pending-info">
               <Paperclip size={14} strokeWidth={2} aria-hidden="true" />
@@ -248,7 +250,7 @@ export default function MessagesView({
           </div>
         )}
 
-        {videoLinkInput && (
+        {canChat && videoLinkInput && (
           <div className="chat-pending-banner">
             <div className="chat-pending-info">
               <Video size={14} strokeWidth={2} aria-hidden="true" />
@@ -261,7 +263,18 @@ export default function MessagesView({
           </div>
         )}
 
-        {chatPartner && (
+        {chatPartner && !canChat && (
+          <div className="chat-pending-banner" role="status">
+            <div className="chat-pending-info">
+              <Lock size={14} strokeWidth={2} aria-hidden="true" />
+              <span>
+                Messaging with {chatPartner.name} is available once a swap request between you has been accepted.
+              </span>
+            </div>
+          </div>
+        )}
+
+        {chatPartner && canChat && (
           <form onSubmit={onSendMessage} className="chat-composer">
             <input
               type="file"

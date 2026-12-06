@@ -8,8 +8,11 @@
 const { HttpError } = require('../../utils/HttpError');
 const { createNotification } = require('../notifications/notification.factory');
 const { validateRealMeetingUrl } = require('./meetingService');
+const { isValidTimeZone, zonedTimeToUtcIso } = require('../../utils/timezone');
 
 const ACTIVE_STATUSES = ['pending', 'accepted', 'scheduled'];
+// A swap that was accepted (and therefore may be scheduled / completed) unlocks messaging between its two users.
+const CHAT_ALLOWED_SWAP_STATUSES = ['accepted', 'scheduled', 'completed'];
 
 function findSwapOrThrow(db, swapId) {
   const swap = db.swaps.find((s) => s.id === swapId);
@@ -30,6 +33,19 @@ function addTransaction(db, userId, type, amount, description, status, reference
 
 function sumAgenda(agenda) {
   return (agenda || []).reduce((sum, it) => sum + (Number(it.duration) || 0), 0);
+}
+
+// ---------------------------------------------------------------------------
+// Messaging permission: two users may chat only if they share an accepted swap
+// ---------------------------------------------------------------------------
+function canUsersChat(db, userAId, userBId) {
+  if (!userAId || !userBId || userAId === userBId) return false;
+  return (db.swaps || []).some(
+    (s) =>
+      CHAT_ALLOWED_SWAP_STATUSES.includes(s.status) &&
+      ((s.senderId === userAId && s.receiverId === userBId) ||
+        (s.senderId === userBId && s.receiverId === userAId))
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -83,6 +99,8 @@ function createSwapRequest(db, senderId, { receiverId, skillOffered, skillWanted
     status: 'pending',
     sessionDate: '',
     sessionTime: '',
+    sessionTimeZone: '',
+    sessionStartUtc: null,
     sessionDuration: 30,
     meetingLink: '',
     agenda: [
@@ -166,9 +184,9 @@ function changeSwapStatus(db, swapId, actorId, status) {
 }
 
 // ---------------------------------------------------------------------------
-// Schedule + meeting link
+// Schedule + time zone + meeting link
 // ---------------------------------------------------------------------------
-function scheduleSwap(db, swapId, actorId, { sessionDate, sessionTime, sessionDuration, meetingLink }) {
+function scheduleSwap(db, swapId, actorId, { sessionDate, sessionTime, sessionDuration, meetingLink, sessionTimeZone }) {
   const swap = findSwapOrThrow(db, swapId);
   assertParticipant(swap, actorId, 'Unauthorized to schedule this swap.');
 
@@ -185,6 +203,14 @@ function scheduleSwap(db, swapId, actorId, { sessionDate, sessionTime, sessionDu
     }
   }
 
+  let nextTimeZone;
+  if (sessionTimeZone !== undefined) {
+    if (!isValidTimeZone(sessionTimeZone)) {
+      throw new HttpError(400, 'Please choose a valid time zone (for example "Africa/Cairo" or "UTC").');
+    }
+    nextTimeZone = String(sessionTimeZone).trim();
+  }
+
   let nextMeetingLink;
   if (meetingLink !== undefined) {
     if (String(meetingLink).trim() === '') {
@@ -198,21 +224,29 @@ function scheduleSwap(db, swapId, actorId, { sessionDate, sessionTime, sessionDu
 
   if (sessionDate) swap.sessionDate = String(sessionDate).trim();
   if (sessionTime) swap.sessionTime = String(sessionTime).trim();
+  if (nextTimeZone !== undefined) swap.sessionTimeZone = nextTimeZone;
   if (nextDuration !== undefined) {
     swap.sessionDuration = nextDuration;
     swap.agendaConfirmed = sumAgenda(swap.agenda) === nextDuration;
   }
   if (nextMeetingLink !== undefined) swap.meetingLink = nextMeetingLink;
 
+  // Date and time are wall-clock values in the chosen zone; store the exact UTC instant so both users agree.
+  swap.sessionStartUtc =
+    swap.sessionTimeZone && swap.sessionDate && swap.sessionTime
+      ? zonedTimeToUtcIso(swap.sessionDate, swap.sessionTime, swap.sessionTimeZone)
+      : null;
+
   swap.status = 'scheduled';
 
   const otherUserId = swap.senderId === actorId ? swap.receiverId : swap.senderId;
+  const zoneLabel = swap.sessionTimeZone ? ` (${swap.sessionTimeZone})` : '';
   db.notifications.push(
     createNotification({
       userId: otherUserId,
       type: 'session_scheduled',
       title: 'Swap Session Scheduled',
-      message: `Session agreed for ${swap.sessionDate || 'TBD'} at ${swap.sessionTime || 'TBD'}.`,
+      message: `Session agreed for ${swap.sessionDate || 'TBD'} at ${swap.sessionTime || 'TBD'}${zoneLabel}.`,
       link: 'swaps',
       relatedId: swap.id
     })
@@ -223,6 +257,7 @@ function scheduleSwap(db, swapId, actorId, { sessionDate, sessionTime, sessionDu
 
 // ---------------------------------------------------------------------------
 // Agenda: duration enforcement (AD-08) + optimistic concurrency (AD-11)
+// The endpoint replaces the full agenda, so adding, editing and deleting topics all use it.
 // ---------------------------------------------------------------------------
 function updateAgenda(db, swapId, actorId, { agenda, confirmAgenda, expectedVersion }) {
   const swap = findSwapOrThrow(db, swapId);
@@ -370,6 +405,8 @@ function listSwapsForUser(db, userId) {
 }
 
 module.exports = {
+  CHAT_ALLOWED_SWAP_STATUSES,
+  canUsersChat,
   createSwapRequest,
   changeSwapStatus,
   scheduleSwap,

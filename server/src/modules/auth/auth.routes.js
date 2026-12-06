@@ -8,10 +8,12 @@ const {
   sanitizeUser
 } = require('../../utils/security');
 const { requireAuth } = require('../../middleware/authMiddleware');
+const { createLoginRateLimiter } = require('../../middleware/loginRateLimiter');
 const { HttpError, sendError } = require('../../utils/HttpError');
 const { createNotification } = require('../notifications/notification.factory');
 
 const router = express.Router();
+const loginLimiter = createLoginRateLimiter();
 
 function parseValidAge(age) {
   if (age === undefined || age === null || age === '') return { provided: false, value: null };
@@ -96,7 +98,7 @@ router.post('/signup', async (req, res) => {
   }
 });
 
-// POST /api/auth/signin
+// POST /api/auth/signin (rate limited on repeated failures)
 router.post('/signin', async (req, res) => {
   const { email, password } = req.body || {};
   if (!email || !password) {
@@ -104,12 +106,26 @@ router.post('/signin', async (req, res) => {
   }
 
   const normalizedEmail = String(email).toLowerCase().trim();
+
+  const gate = loginLimiter.check(req, normalizedEmail);
+  if (gate.blocked) {
+    const minutes = Math.max(1, Math.ceil(gate.retryAfterSeconds / 60));
+    res.set('Retry-After', String(gate.retryAfterSeconds));
+    return res.status(429).json({
+      error: `Too many failed sign-in attempts. Please try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+      retryAfterSeconds: gate.retryAfterSeconds
+    });
+  }
+
   const db = loadDB();
   const user = db.users.find(u => u.email.toLowerCase() === normalizedEmail);
 
   if (!user || !verifyPassword(password, user.password)) {
+    loginLimiter.recordFailure(req, normalizedEmail);
     return res.status(401).json({ error: 'Invalid email or password.' });
   }
+
+  loginLimiter.reset(req, normalizedEmail);
 
   // Upgrade legacy plaintext password to salted scrypt hash transparently
   if (needsPasswordRehash(user.password)) {
@@ -144,7 +160,6 @@ router.put('/profile/:id', requireAuth, async (req, res) => {
     });
   }
 
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) return res.status(400).json({ error: 'Please provide a valid email address.' });
   if (!Array.isArray(skillsToTeach) || !skillsToTeach.some(s => String(s).trim()) || !Array.isArray(skillsToLearn) || !skillsToLearn.some(s => String(s).trim())) return res.status(400).json({ error: 'Both skills lists are required. Add at least one skill to each.' });
   if (avatar && (!/^data:image\/(png|jpeg|jpg|webp);base64,/.test(String(avatar)) || String(avatar).length > 2800000)) return res.status(400).json({ error: 'Profile image must be a JPG, PNG or WEBP image up to 2 MB.' });
 
@@ -156,8 +171,17 @@ router.put('/profile/:id', requireAuth, async (req, res) => {
       }
 
       const existing = db.users[userIndex];
-      const normalizedEmail = String(email).toLowerCase().trim();
-      if (db.users.some(u => u.id !== id && String(u.email).toLowerCase() === normalizedEmail)) throw new HttpError(400, 'This email is already registered to another account.');
+const normalizedEmail = email === undefined
+  ? String(existing.email || '').trim().toLowerCase()
+  : String(email).trim().toLowerCase();
+
+if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+  throw new HttpError(400, 'Please provide a valid email address.');
+}
+
+if (db.users.some(u => u.id !== id && String(u.email).toLowerCase() === normalizedEmail)) {
+  throw new HttpError(400, 'This email is already registered to another account.');
+}
       const updated = {
         ...existing,
         name: name && String(name).trim() ? String(name).trim() : existing.name,

@@ -33,7 +33,7 @@ import {
   useWorkspaceData,
 } from './hooks';
 import { TABS } from './config/constants';
-import { countActiveSwaps, countUnread, getConversationPartners } from './utils/conversations';
+import { canChatWith, countActiveSwaps, countUnread, getConversationPartners } from './utils/conversations';
 
 /**
  * Composition root. Contains no business logic: it wires the feature hooks
@@ -97,7 +97,13 @@ export default function App() {
   }, [currentUser, setChatPartner]);
 
   // --- Navigation helpers -------------------------------------------------
+  // Chat is only available with peers whose swap request was accepted (the server enforces this too).
   const openChatWith = (partner) => {
+    if (!partner) return;
+    if (!canChatWith(data.mySwaps, partner.id)) {
+      showToast('You can chat with this peer once your swap request with them has been accepted.', 'error');
+      return;
+    }
     chat.setChatPartner(partner);
     setViewingStudent(null);
     setActiveTab(TABS.messages);
@@ -208,6 +214,7 @@ export default function App() {
               if (partner) openChatWith(partner);
             }}
             onAddAgendaItem={agenda.handleAddAgendaItem}
+            onEditAgendaItem={agenda.handleEditAgendaItem}
             onRemoveAgendaItem={agenda.handleRemoveAgendaItem}
             onConfirmAgenda={agenda.handleConfirmAgenda}
             onConfirmCompletion={requests.handleConfirmCompletion}
@@ -221,6 +228,7 @@ export default function App() {
             currentUser={currentUser}
             conversationPartners={conversationPartners}
             chatPartner={chat.chatPartner}
+            canChat={chat.chatPartner ? canChatWith(data.mySwaps, chat.chatPartner.id) : false}
             onSelectPartner={chat.setChatPartner}
             messages={data.messages}
             newMsgText={chat.newMsgText}

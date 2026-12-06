@@ -16,6 +16,7 @@ export default function SwapsView({
   onOpenScheduleModal,
   onOpenChat,
   onAddAgendaItem,
+  onEditAgendaItem,
   onRemoveAgendaItem,
   onConfirmAgenda,
   onConfirmCompletion,
@@ -76,6 +77,7 @@ export default function SwapsView({
               onOpenScheduleModal={onOpenScheduleModal}
               onOpenChat={onOpenChat}
               onAddAgendaItem={onAddAgendaItem}
+              onEditAgendaItem={onEditAgendaItem}
               onRemoveAgendaItem={onRemoveAgendaItem}
               onConfirmAgenda={onConfirmAgenda}
               onConfirmCompletion={onConfirmCompletion}

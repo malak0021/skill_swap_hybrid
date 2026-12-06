@@ -1,5 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+
+// Test-only value; the real app refuses to start without SKILL_SWAP_SECRET.
+process.env.SKILL_SWAP_SECRET =
+  process.env.SKILL_SWAP_SECRET || 'test-only-secret-not-for-production-use-0123456789';
+
 const {
   hashPassword,
   verifyPassword,

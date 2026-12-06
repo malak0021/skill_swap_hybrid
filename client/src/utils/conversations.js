@@ -1,13 +1,22 @@
 /**
- * Peers the user can chat with: anyone they exchanged a message with
- * or share a swap with (never the user themself).
+ * Swap statuses that unlock messaging. Mirrors CHAT_ALLOWED_SWAP_STATUSES on the server
+ * (the server is the source of truth and enforces it; this only drives the UI).
+ */
+export const CHAT_SWAP_STATUSES = ['accepted', 'scheduled', 'completed'];
+
+export function canChatWith(mySwaps, partnerId) {
+  return (mySwaps || []).some((s) => s.partner?.id === partnerId && CHAT_SWAP_STATUSES.includes(s.status));
+}
+
+/**
+ * Peers the user can chat with: anyone they exchanged a message with (history)
+ * or share an accepted swap with (never the user themself).
  */
 export function getConversationPartners({ students, messages, mySwaps, currentUserId }) {
   return (students || []).filter((st) => {
     if (st.id === currentUserId) return false;
     const hasMsg = (messages || []).some((m) => m.senderId === st.id || m.receiverId === st.id);
-    const hasSwap = (mySwaps || []).some((s) => s.partner?.id === st.id);
-    return hasMsg || hasSwap;
+    return hasMsg || canChatWith(mySwaps, st.id);
   });
 }
 

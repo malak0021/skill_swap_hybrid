@@ -14,6 +14,9 @@ async function startTestServer() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-swap-test-'));
   process.env.SKILL_SWAP_DB_FILE = path.join(dir, 'database.json');
   process.env.SKILL_SWAP_UPLOAD_DIR = path.join(dir, 'uploads');
+  // Test-only value (never used outside the test process). The app itself refuses to start without a real secret.
+  process.env.SKILL_SWAP_SECRET =
+    process.env.SKILL_SWAP_SECRET || 'test-only-secret-not-for-production-use-0123456789';
 
   const { createApp } = require('../../src/app');
   const app = createApp();

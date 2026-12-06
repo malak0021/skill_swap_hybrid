@@ -7,6 +7,7 @@ const versionOf = (swap) => (typeof swap.agendaVersion === 'number' ? swap.agend
 /**
  * Shared session agenda with duration enforcement (AD-08) and an optimistic
  * version check (AD-11): on a 409 the latest agenda is reloaded.
+ * Add, edit and remove all save the full agenda through the same endpoint.
  */
 export function useAgenda({ refresh, showToast, handleUnauthorized }) {
   const [agendaError, setAgendaError] = useState('');
@@ -23,6 +24,20 @@ export function useAgenda({ refresh, showToast, handleUnauthorized }) {
     try {
       await api.updateAgenda(swap.id, { agenda: updated, expectedVersion: versionOf(swap) });
       await refresh();
+      return true;
+    } catch (err) {
+      await handleAgendaError(err);
+      return false;
+    }
+  };
+
+  const handleEditAgendaItem = async (swap, itemId, title, duration) => {
+    setAgendaError('');
+    const updated = (swap.agenda || []).map((it) => (it.id === itemId ? { ...it, title, duration } : it));
+    try {
+      await api.updateAgenda(swap.id, { agenda: updated, expectedVersion: versionOf(swap) });
+      await refresh();
+      showToast('Agenda topic updated.');
       return true;
     } catch (err) {
       await handleAgendaError(err);
@@ -67,5 +82,5 @@ export function useAgenda({ refresh, showToast, handleUnauthorized }) {
     }
   };
 
-  return { agendaError, handleAddAgendaItem, handleRemoveAgendaItem, handleConfirmAgenda };
+  return { agendaError, handleAddAgendaItem, handleEditAgendaItem, handleRemoveAgendaItem, handleConfirmAgenda };
 }

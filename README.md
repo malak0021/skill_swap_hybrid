@@ -6,15 +6,15 @@
 
 ## ✨ Features
 
-- 🔐 **Authentication** — Sign up / Sign in with name, email, age
+- 🔐 **Authentication** — Sign up / Sign in with name, email, age (failed sign-ins are rate limited)
 - 🎯 **Explore Skills** — Browse skills by category (Design, Programming, Language, Business, Music)
 - 🔁 **Skill Swaps** — Send & receive swap requests with real-time status tracking
-- 📅 **Session Scheduling** — Set date, time, duration & Google Meet link
-- 📋 **Collaborative Agenda** — Build a shared session agenda (total must match session duration exactly)
+- 📅 **Session Scheduling** — Set date, time, **time zone**, duration & meeting link. The server stores the exact UTC instant and each user also sees the session in their own local time
+- 📋 **Collaborative Agenda** — Add, **edit** and delete agenda topics (total must match session duration exactly)
 - ⭐ **Reviews & Ratings** — Rate completed sessions; average auto-recalculates from real reviews
-- 💬 **Private Chat** — Real-time messaging with file attachments (PDF, images, video) & video link sharing
-- 🔔 **Notifications** — Live notifications for swaps, messages, and reviews
-- 💸 **Paid learning marketplace** — Tutors can set an optional hourly rate in EGP; learners see the price on skill cards. Free sessions remain supported. Payment is arranged directly between students (no in-app payment gateway is connected).
+- 💬 **Private Chat** — Messaging with file attachments (PDF, images, video) & video links. **Chat is only allowed between users who have an accepted swap** (enforced on the server)
+- 🔔 **Notifications** — Live notifications with real relative timestamps ("5 minutes ago", "Yesterday")
+- 💸 **Hybrid business model** — Tutors can set an optional hourly rate in EGP; Credits and demo-wallet paid sessions are supported (no real payment gateway is connected, see below)
 - 👤 **Profile Management** — Edit name, faculty, bio, age, hourly rate, skills to teach & learn
 - 🚪 **Logout Modal** — Confirmation dialog before signing out
 
@@ -28,24 +28,23 @@ skill-swap/
 │   ├── src/
 │   │   ├── App.jsx              # Composition root only — wires hooks to views (no business logic)
 │   │   ├── config/              # constants (timeouts, storage keys, limits, tab ids)
-│   │   ├── hooks/               # feature state + server actions (useAuth, useWorkspaceData,
-│   │   │                        #   useSwapRequests, useScheduling, useAgenda, useReviewFlow,
-│   │   │                        #   useChat, useProfileForm, useNotificationActions, ...)
+│   │   ├── hooks/               # feature state + server actions
 │   │   ├── services/api.js      # the only place that talks HTTP
-│   │   ├── utils/               # pure helpers (meetingUrl, validators, conversations, formatters)
+│   │   ├── utils/               # pure helpers (meetingUrl, validators, conversations, formatters, timezones)
 │   │   └── components/          # presentational UI: ui/ (design system), layout/, auth/, swaps/ ...
 │   └── tests/                   # client unit tests (node:test)
 │
 └── server/                      # Node.js + Express backend (port 5001)
-    ├── server.js                # process entry
+    ├── server.js                # process entry (loads server/.env, then starts the app)
+    ├── .env.example             # template for server/.env (placeholders only)
     ├── src/
     │   ├── app.js               # Express app factory (createApp)
-    │   ├── config/constants.js  # env-overridable config
-    │   ├── middleware/          # auth
+    │   ├── config/constants.js  # env-based config (the app refuses to start without SKILL_SWAP_SECRET)
+    │   ├── middleware/          # auth + login rate limiter
     │   ├── modules/<domain>/    # *.routes.js (HTTP only) + *.service.js (business rules)
     │   ├── matching/            # pure matching engine
     │   ├── persistence/         # JSON-file DB with serialized transactions
-    │   └── utils/               # security, HttpError, url helpers
+    │   └── utils/               # security, timezone, HttpError, url helpers
     ├── tests/                   # unit + API integration tests (node:test)
     ├── database.json            # JSON database
     └── uploads/                 # Chat attachments storage
@@ -59,44 +58,66 @@ skill-swap/
 ## 🚀 Getting Started
 
 ### Prerequisites
-- Node.js 18+
+- **Node.js 22 LTS recommended** (the client toolchain, Vite 8 / Oxlint, requires Node `^20.19.0` or `>=22.12.0`; the server needs Node 20.12+ to load `.env` files)
 - npm
 
 ### Installation
 
 ```bash
-# Clone the repository
-git clone https://github.com/YOUR_USERNAME/skill-swap.git
-cd skill-swap
+git clone https://github.com/malak0021/skill_swap_hybrid.git
+cd skill_swap_hybrid
 
-# Install backend dependencies
+# Backend dependencies
 cd server
 npm install
 
-# Install frontend dependencies
+# Frontend dependencies
 cd ../client
 npm install
 ```
+
+### Environment variables (required)
+
+The server **will not start** without a signing secret for session tokens. There is no default value.
+
+1. Create the file `server/.env` by copying the template:
+   ```bash
+   cd server
+   cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
+   ```
+2. Generate a long random secret:
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+   ```
+3. Paste the output into `server/.env` as the value of `SKILL_SWAP_SECRET`.
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `SKILL_SWAP_SECRET` | **Yes** | Secret (32+ characters) used to sign session tokens. Changing it signs every user out. |
+| `PORT` | No | API port, default `5001`. |
+| `SKILL_SWAP_DB_FILE` | No | Override the JSON database path. |
+| `SKILL_SWAP_UPLOAD_DIR` | No | Override the attachments folder. |
+| `VITE_API_BASE_URL` | No (client) | API base URL for the client, default `http://localhost:5001/api`. Put it in `client/.env.local`. |
+
+`server/.env` is ignored by Git. **Never commit it.**
 
 ### Running the App
 
 Open **two terminals**:
 
-**Terminal 1 — Backend:**
+**Terminal 1 — Backend (from the `server` folder):**
 ```bash
-cd server
-node server.js
+npm start        # same as: node server.js
 # Server runs on http://localhost:5001
 ```
 
-**Terminal 2 — Frontend:**
+**Terminal 2 — Frontend (from the `client` folder):**
 ```bash
-cd client
 npm run dev
 # App runs on http://localhost:5173
 ```
 
-Then open **http://localhost:5173** in your browser.
+Then open **http://localhost:5173** in your browser. There is no database migration step: the JSON database is created and upgraded automatically on startup.
 
 ---
 
@@ -104,21 +125,19 @@ Then open **http://localhost:5173** in your browser.
 
 ```bash
 npm test                 # from the project root: runs server + client tests
-cd server && npm test    # 43 tests: matching, meeting-link rules, security, swap service, full API flow
-cd client && npm test    # 16 tests: meeting-link rules (+ client/server parity), validators, helpers
+cd server && npm test    # server tests (matching, meeting links, security, swaps, chat rules, time zones, rate limiting, full API flow)
+cd client && npm test    # client tests (meeting links, validators, conversations, relative time)
 ```
 
 API tests start the real Express app on a random port against a temporary database and upload folder,
-so `server/database.json` is never touched. No extra dependencies are needed.
+so `server/database.json` is never touched. Tests set their own throw-away secret; you do not need a `.env` to run them.
 
 ---
 
-## 🔑 Test Accounts
+## 🔑 Accounts
 
-| Email | Password | Name |
-|-------|----------|------|
-| malakrashed660@gmail.com | malak123 | Malak Rashed |
-| malakgabra660@gmail.com | malak123 | Malak Mohamed |
+Create an account with **Create Account** on the sign-in screen. `server/database.json` contains
+development seed users; their credentials are intentionally not listed here. Do not use that file with real user data.
 
 ---
 
@@ -127,7 +146,7 @@ so `server/database.json` is never touched. No extra dependencies are needed.
 | Layer | Technology |
 |-------|-----------|
 | Frontend | React 19, Vite 8 |
-| Backend | Node.js, Express |
+| Backend | Node.js, Express 5 |
 | Database | JSON flat-file |
 | File Uploads | Multer |
 | Styling | Pure CSS, design tokens in `client/src/index.css` (purple & white theme) |
@@ -140,7 +159,7 @@ so `server/database.json` is never touched. No extra dependencies are needed.
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | POST | `/api/auth/signup` | Register new user |
-| POST | `/api/auth/signin` | Login |
+| POST | `/api/auth/signin` | Login (429 after repeated failures) |
 | PUT | `/api/auth/profile/:id` | Update profile |
 | GET | `/api/skills` | Get all skills & users |
 | GET | `/api/students` | Get all students |
@@ -148,25 +167,30 @@ so `server/database.json` is never touched. No extra dependencies are needed.
 | POST | `/api/swaps` | Send swap request |
 | GET | `/api/swaps/:userId` | Get user's swaps |
 | PUT | `/api/swaps/:id/status` | Accept/Reject swap |
-| PUT | `/api/swaps/:id/schedule` | Set meeting details |
-| PUT | `/api/swaps/:id/agenda` | Update session agenda |
+| PUT | `/api/swaps/:id/schedule` | Set date, time, `sessionTimeZone`, duration, meeting link |
+| PUT | `/api/swaps/:id/agenda` | Replace the session agenda (add / edit / delete topics) |
 | PUT | `/api/swaps/:id/complete` | Mark session complete |
 | POST | `/api/reviews` | Submit a review |
 | GET | `/api/reviews/:userId` | Get user's reviews |
 | GET | `/api/messages/:userId` | Get messages |
-| POST | `/api/messages` | Send message |
+| POST | `/api/messages` | Send message (403 unless an accepted swap exists between the two users) |
 | POST | `/api/messages/upload` | Upload file attachment |
-| GET | `/api/notifications/:userId` | Get notifications |
+| GET | `/api/notifications/:userId` | Get notifications (each has `createdAt`) |
+| GET/POST | `/api/wallet/...` | Demo wallet, Credits bundles, Premium |
 
 ---
 
 ## 🎨 Design
 
 - Purple & white theme — change the whole palette from the tokens at the top of `client/src/index.css`
-  (`--brand*`, `--accent*`); no component hard-codes a color
 - Text is soft gray (`--ink`, `--ink-secondary`, `--muted`) — never near-black
-- Responsive sidebar layout
-- Mobile-friendly cards
+- Responsive sidebar layout, mobile-friendly cards
+
+## 🔒 Security notes
+
+- Session tokens are signed with `SKILL_SWAP_SECRET` (required, no default).
+- Failed sign-ins are limited to 5 per account+IP and 20 per IP in 15 minutes (HTTP 429 with `Retry-After`). The limiter is in memory, so it resets when the server restarts and is per process.
+- Chat is restricted server-side to users with an accepted swap.
 
 ## 📹 Meeting links
 
