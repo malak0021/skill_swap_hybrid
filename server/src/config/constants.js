@@ -5,7 +5,16 @@ const PORT = Number(process.env.PORT) || 5001;
 const DB_FILE = process.env.SKILL_SWAP_DB_FILE || path.join(__dirname, '..', '..', 'database.json');
 const UPLOAD_DIR = process.env.SKILL_SWAP_UPLOAD_DIR || path.join(__dirname, '..', '..', 'uploads', 'materials');
 
-const TOKEN_SECRET = process.env.SKILL_SWAP_SECRET || 'skill-swap-dev-session-secret-change-in-prod';
+// Session-signing secret. There is deliberately NO default: the server must not start with a guessable key.
+const MIN_SECRET_LENGTH = 32;
+const TOKEN_SECRET = typeof process.env.SKILL_SWAP_SECRET === 'string' ? process.env.SKILL_SWAP_SECRET.trim() : '';
+if (TOKEN_SECRET.length < MIN_SECRET_LENGTH) {
+  throw new Error(
+    `SKILL_SWAP_SECRET is missing or too short (minimum ${MIN_SECRET_LENGTH} characters). ` +
+      'Create server/.env from server/.env.example and set a long random value. ' +
+      'Generate one with: node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))"'
+  );
+}
 const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 const ALLOWED_EXTENSIONS = ['.pdf', '.png', '.jpg', '.jpeg', '.webp', '.mp4', '.webm'];

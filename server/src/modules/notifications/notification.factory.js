@@ -1,7 +1,8 @@
 /**
  * Single place that knows the shape of a notification record.
  * Every module that notifies a user builds the record through here so the
- * schema (and the "Just now" label the UI expects) never drifts.
+ * schema never drifts. `createdAt` (ISO string) is the source of truth for
+ * time display; the client formats it as relative time.
  */
 function createNotification({ userId, type, title, message, link, relatedId, id }) {
   return {
@@ -13,7 +14,7 @@ function createNotification({ userId, type, title, message, link, relatedId, id 
     read: false,
     link,
     relatedId,
-    time: 'Just now'
+    createdAt: new Date().toISOString()
   };
 }
 

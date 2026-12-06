@@ -8,6 +8,7 @@ const { upload } = require('./uploadMiddleware');
 const { HttpError, sendError } = require('../../utils/HttpError');
 const { isHttpUrl } = require('../../utils/url');
 const { createNotification } = require('../notifications/notification.factory');
+const { canUsersChat } = require('../swaps/swaps.service');
 
 const router = express.Router();
 
@@ -104,6 +105,7 @@ router.get('/:userId', requireAuth, (req, res) => {
 });
 
 // POST /api/messages — Send message (text and/or attachment/video link)
+// Only allowed between users who have an accepted swap (checked server-side, inside the transaction).
 router.post('/', requireAuth, async (req, res) => {
   const senderId = req.authUserId;
   const { receiverId, text, attachment } = req.body || {};
@@ -131,6 +133,13 @@ router.post('/', requireAuth, async (req, res) => {
       const receiver = db.users.find(u => u.id === receiverId);
       if (!sender || !receiver) {
         throw new HttpError(404, 'Participant not found.');
+      }
+
+      if (!canUsersChat(db, senderId, receiverId)) {
+        throw new HttpError(
+          403,
+          'You can only message this user after a swap request between you has been accepted.'
+        );
       }
 
       const newMsg = {

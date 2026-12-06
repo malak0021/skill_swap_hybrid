@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { AlertCircle, Check, Clock, ListChecks, Plus, Trash2 } from 'lucide-react';
+import { AlertCircle, Check, Clock, ListChecks, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { Button } from '../ui';
+import './agenda-edit.css';
 
 export default function AgendaBuilder({
   swap,
   onAddAgendaItem,
+  onEditAgendaItem,
   onRemoveAgendaItem,
   onConfirmAgenda,
   agendaError,
@@ -12,6 +14,11 @@ export default function AgendaBuilder({
   const [title, setTitle] = useState('');
   const [duration, setDuration] = useState(15);
   const [localError, setLocalError] = useState('');
+
+  const [editingId, setEditingId] = useState(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editDuration, setEditDuration] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const meetingDuration = Number(swap.sessionDuration) || 60;
   const agendaItems = swap.agenda || [];
@@ -36,6 +43,42 @@ export default function AgendaBuilder({
       setTitle('');
       setDuration(15);
     }
+  };
+
+  const startEdit = (item) => {
+    setLocalError('');
+    setEditingId(item.id);
+    setEditTitle(item.title);
+    setEditDuration(String(item.duration));
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditTitle('');
+    setEditDuration('');
+  };
+
+  const handleSaveEdit = async () => {
+    setLocalError('');
+    const newDuration = Number(editDuration);
+    if (!editTitle.trim()) {
+      setLocalError('Please enter a topic name.');
+      return;
+    }
+    if (!Number.isInteger(newDuration) || newDuration <= 0) {
+      setLocalError('Duration must be a whole number of minutes greater than 0.');
+      return;
+    }
+    const current = agendaItems.find((it) => it.id === editingId);
+    const otherMinutes = allocatedMinutes - (Number(current?.duration) || 0);
+    if (otherMinutes + newDuration > meetingDuration) {
+      setLocalError(`Cannot save: total duration would exceed ${meetingDuration} minutes.`);
+      return;
+    }
+    setSavingEdit(true);
+    const ok = await onEditAgendaItem(swap, editingId, editTitle.trim(), newDuration);
+    setSavingEdit(false);
+    if (ok) cancelEdit();
   };
 
   const meterClass = isDurationExact
@@ -80,26 +123,63 @@ export default function AgendaBuilder({
         {agendaItems.length === 0 ? (
           <div className="agenda-empty">No agenda topics yet. Add topics totaling {meetingDuration} minutes.</div>
         ) : (
-          agendaItems.map((item, idx) => (
-            <div key={item.id || idx} className="agenda-item">
-              <span className="agenda-item-name">
-                <strong>{idx + 1}.</strong> {item.title}
-              </span>
-              <div className="agenda-item-right">
-                <span className="agenda-item-dur">{item.duration} min</span>
-                {swap.status !== 'completed' && (
-                  <button
-                    type="button"
-                    className="agenda-remove-btn"
-                    aria-label={`Remove topic ${item.title}`}
-                    onClick={() => onRemoveAgendaItem(swap, item.id)}
-                  >
-                    <Trash2 size={14} strokeWidth={2} />
-                  </button>
-                )}
+          agendaItems.map((item, idx) =>
+            editingId === item.id ? (
+              <div key={item.id || idx} className="agenda-item agenda-item--editing">
+                <input
+                  type="text"
+                  className="agenda-input"
+                  aria-label="Edit topic title"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                />
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  className="agenda-input agenda-input--duration"
+                  aria-label="Edit topic duration in minutes"
+                  value={editDuration}
+                  onChange={(e) => setEditDuration(e.target.value)}
+                />
+                <Button type="button" size="sm" icon={Check} loading={savingEdit} onClick={handleSaveEdit}>
+                  Save
+                </Button>
+                <Button type="button" size="sm" variant="secondary" icon={X} onClick={cancelEdit}>
+                  Cancel
+                </Button>
               </div>
-            </div>
-          ))
+            ) : (
+              <div key={item.id || idx} className="agenda-item">
+                <span className="agenda-item-name">
+                  <strong>{idx + 1}.</strong> {item.title}
+                </span>
+                <div className="agenda-item-right">
+                  <span className="agenda-item-dur">{item.duration} min</span>
+                  {swap.status !== 'completed' && (
+                    <>
+                      <button
+                        type="button"
+                        className="agenda-edit-btn"
+                        aria-label={`Edit topic ${item.title}`}
+                        onClick={() => startEdit(item)}
+                      >
+                        <Pencil size={14} strokeWidth={2} />
+                      </button>
+                      <button
+                        type="button"
+                        className="agenda-remove-btn"
+                        aria-label={`Remove topic ${item.title}`}
+                        onClick={() => onRemoveAgendaItem(swap, item.id)}
+                      >
+                        <Trash2 size={14} strokeWidth={2} />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )
+          )
         )}
       </div>
 

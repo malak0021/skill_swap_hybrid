@@ -43,7 +43,9 @@ function normalizeSchema(parsed) {
     platformFee: Number(swap.platformFee) || 0,
     providerPayout: Number(swap.providerPayout) || 0,
     paymentStatus: swap.paymentStatus || 'not_required',
-    completedAt: swap.completedAt || null
+    completedAt: swap.completedAt || null,
+    sessionTimeZone: swap.sessionTimeZone || '',
+    sessionStartUtc: swap.sessionStartUtc || null
   }));
   db.users = db.users.map(user => ({ ...user, credits: Number.isFinite(Number(user.credits)) ? Number(user.credits) : 20, walletBalance: Number.isFinite(Number(user.walletBalance)) ? Number(user.walletBalance) : 0, totalEarnings: Number.isFinite(Number(user.totalEarnings)) ? Number(user.totalEarnings) : 0, premiumUntil: user.premiumUntil || null }));
 

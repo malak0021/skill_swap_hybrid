@@ -14,6 +14,8 @@ import {
 import { Badge, Button, Card } from '../ui';
 import AgendaBuilder from './AgendaBuilder';
 import { getJoinUrl } from '../../utils/meetingUrl';
+import { formatLocalDateTime } from '../../utils/timezones';
+import './agenda-edit.css';
 
 export default function SwapCard({
   swap,
@@ -23,6 +25,7 @@ export default function SwapCard({
   onOpenScheduleModal,
   onOpenChat,
   onAddAgendaItem,
+  onEditAgendaItem,
   onRemoveAgendaItem,
   onConfirmAgenda,
   onConfirmCompletion,
@@ -36,6 +39,7 @@ export default function SwapCard({
     swap.status === 'accepted' || swap.status === 'scheduled' || swap.status === 'completed';
   const userConfirmedCompletion = (swap.confirmedBy || []).includes(currentUserId);
   const joinUrl = getJoinUrl(swap.meetingLink);
+  const localStart = formatLocalDateTime(swap.sessionStartUtc);
 
   const statusTone =
     swap.status === 'completed' || swap.status === 'accepted' || swap.status === 'scheduled'
@@ -137,12 +141,20 @@ export default function SwapCard({
                   <span className="swap-meta-val">{swap.sessionTime || 'Not set'}</span>
                 </div>
                 <div>
+                  <span className="swap-meta-lbl">Time Zone</span>
+                  <span className="swap-meta-val">{swap.sessionTimeZone ? swap.sessionTimeZone.replaceAll('_', ' ') : 'Not set'}</span>
+                </div>
+                <div>
                   <span className="swap-meta-lbl">Duration</span>
                   <span className="swap-meta-val">
                     <Clock size={13} strokeWidth={2} aria-hidden="true" /> {meetingDuration} min
                   </span>
                 </div>
               </div>
+
+              {localStart && (
+                <p className="swap-local-time">Your local time: <strong>{localStart}</strong></p>
+              )}
 
               <div>
                 {joinUrl ? (
@@ -166,6 +178,7 @@ export default function SwapCard({
             <AgendaBuilder
               swap={swap}
               onAddAgendaItem={onAddAgendaItem}
+              onEditAgendaItem={onEditAgendaItem}
               onRemoveAgendaItem={onRemoveAgendaItem}
               onConfirmAgenda={onConfirmAgenda}
               agendaError={agendaError}

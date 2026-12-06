@@ -1,6 +1,6 @@
 import { ArrowRight, Bell, CheckCheck, Handshake, MessageCircle, Star, UserRound } from 'lucide-react';
 import { Button, Card, EmptyState } from '../ui';
-import { cleanLabelText } from '../../utils/formatters';
+import { cleanLabelText, formatRelativeTime } from '../../utils/formatters';
 import './notifications.css';
 
 function getNotificationIcon(type) {
@@ -67,7 +67,7 @@ export default function NotificationsView({
                     <span className="notif-item-title">{cleanLabelText(n.title)}</span>
                   </span>
                   <span className="notif-item-msg">{n.message}</span>
-                  <span className="notif-item-time">{n.time || 'Recent'}</span>
+                  <span className="notif-item-time">{formatRelativeTime(n.createdAt) || 'Earlier'}</span>
                 </span>
 
                 <ArrowRight size={16} strokeWidth={2} className="notif-arrow" aria-hidden="true" />
